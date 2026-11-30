@@ -92,12 +92,11 @@
   input:focus, button:focus-visible, .bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* 접어 둔 과목 */
-  .folded { grid-column: 1 / -1; display: grid; gap: 6px; min-width: 0; }
-  .folded-title { font-size: 13px; font-weight: 600; color: var(--muted); }
   .fold-row {
-    display: grid; grid-template-columns: 10px minmax(0, 1fr) minmax(60px, 2fr) 40px auto auto;
-    gap: 10px; align-items: center; width: 100%; text-align: left;
-    padding: 10px 14px; border-radius: 10px; background: var(--surface); min-width: 0;
+    display: grid; grid-template-columns: 10px minmax(0, 1fr) minmax(40px, 70px) 40px auto 12px;
+    gap: 10px; align-items: center; width: 100%; text-align: left; align-self: start;
+    padding: 12px 14px; border-radius: 12px; background: var(--surface); min-width: 0;
+    border-top: 4px solid var(--c); box-shadow: var(--shadow);
   }
   .fold-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
   .fold-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -338,8 +337,8 @@
     .toolbar .sync { order: 10; flex-basis: 100%; padding: 0; }
 
     /* 접어 둔 과목: 이름·진도·D-day만 */
-    .fold-row { grid-template-columns: 10px minmax(0, 1fr) 40px auto; }
-    .fold-row .mini, .fold-open { display: none; }
+    .fold-row { grid-template-columns: 10px minmax(0, 1fr) 40px auto 12px; }
+    .fold-row .mini { display: none; }
 
     /* 한눈에 보기: 과목명·진도·D-day 한 줄, 그 아래 개념/문제 막대 */
     .ov-row {
@@ -460,7 +459,7 @@
     <li>
       <h4>항목 · 과목 정리</h4>
       <p>항목의 <b>✎</b>로 이름 수정, <b>↑ ↓</b>로 순서 변경, <b>✕</b>로 삭제해요. 컴퓨터에서는 항목 이름을 더블클릭해도 수정돼요.</p>
-      <p>당장 급하지 않은 과목은 카드 오른쪽 위 <b>접기</b>를 누르면 아래쪽 '접어 둔 과목'에 한 줄로 들어가요. 그 줄을 누르면 다시 펼쳐져요.</p>
+      <p>당장 급하지 않은 과목은 카드 오른쪽 위 <b>접기</b>를 누르면 그 자리에서 한 줄로 줄어들어요. 그 줄을 누르면 다시 펼쳐져요.</p>
     </li>
     <li>
       <h4>한눈에 보기 · 요약 화면</h4>
@@ -792,13 +791,9 @@
         아직 등록된 과목이 없어요.<br>오른쪽 위 <b>+ 과목 추가</b>로 시험 과목을 등록해 보세요.</div>`;
       return;
     }
-    // 접어 둔 과목은 카드 대신 아래쪽에 한 줄씩만 보여 줌
-    const open = subs.filter(s => !s.folded), folded = subs.filter(s => s.folded);
-    box.innerHTML = open.map(cardHTML).join('') + (folded.length ? `
-      <section class="folded" aria-label="접어 둔 과목">
-        <div class="folded-title">접어 둔 과목 <span class="hint">· 눌러서 펼치기</span></div>
-        ${folded.map(foldedRowHTML).join('')}
-      </section>` : '');
+    // 접어 둔 과목은 순서는 그대로 두고, 그 자리에 한 줄짜리로만 보여 줌
+    const open = subs.filter(s => !s.folded);
+    box.innerHTML = subs.map(s => s.folded ? foldedRowHTML(s) : cardHTML(s)).join('');
     open.forEach(s => {
       const card = box.querySelector(`.card[data-id="${s.id}"]`);
       const key = uiTab[s.id] || 'concept';
@@ -830,7 +825,7 @@
           <span class="mini"><span style="width:${p}%;background:${s.color}"></span></span>
           <span class="fold-pct">${p}%</span>
           <span class="dday ${cls}">${ddayText(d)}</span>
-          <span class="fold-open" aria-hidden="true">펼치기 ▾</span>
+          <span class="fold-open" aria-hidden="true">▾</span>
         </button>`;
   }
 
