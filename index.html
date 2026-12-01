@@ -105,6 +105,27 @@
   .fold-open { font-size: 12px; color: var(--muted); }
   .fold-btn { font-size: 12px; white-space: nowrap; }
 
+  /* 평점 */
+  .stat.gpa { display: grid; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+  .stat.gpa:hover { background: var(--surface-2); }
+  .stat.gpa .scale { font-size: 15px; font-weight: 500; color: var(--muted); }
+  .stat.gpa.good .sub { color: var(--done); font-weight: 600; }
+  .stat.gpa.bad .sub { color: var(--danger); font-weight: 600; }
+  .grade-line { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .grade-line b { color: var(--text); }
+  .grade-line b.ok { color: var(--done); }
+  .grade-fields { display: grid; grid-template-columns: 64px 1fr 1fr; gap: 8px; }
+  .grade-fields select { padding: 7px 4px; }
+  .grade-fields .field { min-width: 0; }
+  select {
+    font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 8px; min-width: 0; width: 100%;
+  }
+  input[type="number"] {
+    font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 10px; min-width: 0; width: 100%;
+  }
+
   /* 시험 선택 */
   .exams { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
   .exam-chip {
@@ -387,6 +408,28 @@
   <section class="grid" id="subjects"></section>
 </div>
 
+<dialog id="gpaDialog">
+  <form method="dialog" id="gpaForm">
+    <h3>평점 설정</h3>
+    <div class="field">
+      <label for="gGoal">목표 평점 <span class="hint" id="gGoalHint"></span></label>
+      <input type="number" id="gGoal" min="0" max="4.5" step="0.01" inputmode="decimal" placeholder="예: 4.0 (비우면 목표 없음)">
+    </div>
+    <div class="field">
+      <label for="gScale">만점 기준</label>
+      <select id="gScale">
+        <option value="4.5">4.5 만점 (A+ 4.5 · A0 4.0 · B+ 3.5 …)</option>
+        <option value="4.3">4.3 만점 (A+ 4.3 · A0 4.0 · A- 3.7 …)</option>
+      </select>
+    </div>
+    <p class="hint">평점은 과목별 <b>학점 × 성적 점수</b>의 평균이에요. 받은 성적이 있으면 그것을, 없으면 목표 성적을 써서 계산해요. P(통과)와 성적을 정하지 않은 과목은 빠져요. 과목별 학점·성적은 과목 카드의 ⚙︎에서 넣어요.</p>
+    <div class="dialog-actions">
+      <button type="button" id="gpaCancel">취소</button>
+      <button type="submit" class="primary">저장</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="examDialog">
   <form method="dialog" id="examForm">
     <h3 id="examDialogTitle">새 시험</h3>
@@ -417,6 +460,20 @@
     <div class="field">
       <label for="fDate">시험 날짜</label>
       <input type="date" id="fDate">
+    </div>
+    <div class="grade-fields">
+      <div class="field">
+        <label for="fCredits">학점</label>
+        <input type="number" id="fCredits" min="0" max="30" step="0.5" inputmode="decimal">
+      </div>
+      <div class="field">
+        <label for="fTarget">목표 성적</label>
+        <select id="fTarget"></select>
+      </div>
+      <div class="field">
+        <label for="fGot">받은 성적</label>
+        <select id="fGot"></select>
+      </div>
     </div>
     <div class="field">
       <label>색상 <span id="fColorName"></span></label>
@@ -464,6 +521,10 @@
     <li>
       <h4>한눈에 보기 · 요약 화면</h4>
       <p>위쪽 <b>한눈에 보기</b>에서 과목별 개념·문제 진도를 비교해요. <b>요약만 보기</b>를 누르면 요약만 남아요. 링크 끝에 <b>#widget</b>을 붙여 홈 화면에 추가하면 요약 화면으로 바로 열려요.</p>
+    </li>
+    <li>
+      <h4>평점 계산</h4>
+      <p>과목 카드의 <b>⚙︎</b>에서 <b>학점</b>, <b>목표 성적</b>, 성적이 나오면 <b>받은 성적</b>을 넣어요. 맨 위 <b>평점</b> 칸에 학점을 반영한 평점이 자동으로 계산돼요(받은 성적이 있으면 그것을, 없으면 목표 성적을 씀). 평점 칸을 누르면 <b>목표 평점</b>과 만점 기준(4.5 / 4.3)을 정할 수 있고, 목표까지 얼마나 남았는지 보여 줘요.</p>
     </li>
     <li>
       <h4>새 시험 시작하기 (중간고사 → 기말고사)</h4>
@@ -563,9 +624,35 @@
       concept: list(s.concept || s.items),
       problem: list(s.problem),
       strategy: String(s.strategy || '').slice(0, 2000),
-      folded: !!s.folded
+      folded: !!s.folded,
+      // 평점 계산용: 학점 수, 목표 성적, 받은 성적 (성적은 'A+' 같은 글자로 저장)
+      credits: Number.isFinite(+s.credits) && +s.credits >= 0 && +s.credits <= 30 ? +s.credits : 3,
+      target: ALL_GRADES.has(s.target) ? s.target : '',
+      got: ALL_GRADES.has(s.got) ? s.got : ''
     };
   }
+  // ---------- 평점 ----------
+  const GRADES = {
+    4.5: [['A+', 4.5], ['A0', 4.0], ['B+', 3.5], ['B0', 3.0], ['C+', 2.5], ['C0', 2.0], ['D+', 1.5], ['D0', 1.0], ['F', 0], ['P', null]],
+    4.3: [['A+', 4.3], ['A0', 4.0], ['A-', 3.7], ['B+', 3.3], ['B0', 3.0], ['B-', 2.7], ['C+', 2.3], ['C0', 2.0], ['C-', 1.7],
+          ['D+', 1.3], ['D0', 1.0], ['D-', 0.7], ['F', 0], ['P', null]]
+  };
+  const ALL_GRADES = new Set([...GRADES[4.5], ...GRADES[4.3]].map(g => g[0]));
+  const scale = () => state.gpaScale || 4.5;
+  // 성적 글자의 점수. P(통과)는 평점 계산에서 빠지므로 null, 모르는 글자는 undefined
+  const gradePoint = g => { const r = GRADES[scale()].find(x => x[0] === g); return r ? r[1] : undefined; };
+  // 학점 가중 평균. pick(s)가 돌려준 성적이 있는 과목만 계산 (P·학점 0 제외)
+  function gpaBy(subjects, pick) {
+    let sum = 0, credits = 0, count = 0;
+    subjects.forEach(s => {
+      const v = gradePoint(pick(s));
+      if (v === null || v === undefined || !(s.credits > 0)) return;
+      sum += v * s.credits; credits += s.credits; count++;
+    });
+    return { gpa: credits ? sum / credits : null, sum, credits, count };
+  }
+  const fmtGpa = v => v === null ? '—' : (Math.round(v * 100) / 100).toFixed(2);
+
   const isTrackerData = d => !!d && (Array.isArray(d.exams) || Array.isArray(d.subjects));
   // 시험(중간고사·기말고사 …)마다 과목 목록을 따로 가짐.
   // 예전 기록(시험 구분 없이 subjects만 있음)은 '중간고사' 하나로 옮김
@@ -575,6 +662,7 @@
       exams = data.exams.map(e => ({
         id: String(e.id || uid()),
         name: String(e.name || '시험').slice(0, 30),
+        targetGpa: Number.isFinite(+e.targetGpa) && e.targetGpa !== null && e.targetGpa !== '' && +e.targetGpa > 0 && +e.targetGpa <= 4.5 ? +e.targetGpa : null,
         subjects: Array.isArray(e.subjects) ? e.subjects.map(normSubject) : []
       }));
     } else {
@@ -583,6 +671,7 @@
     }
     return {
       hideManual: !!data.hideManual,
+      gpaScale: +data.gpaScale === 4.3 ? 4.3 : 4.5,
       activeExam: exams.some(e => e.id === data.activeExam) ? data.activeExam : exams[exams.length - 1].id,
       exams
     };
@@ -758,7 +847,46 @@
         <div class="label">전체 진도 <span class="hint">· 과목 평균</span></div>
         <div class="value">${prog}%</div>
         <div class="sub">개념 공부 ${pctText(c)} · 문제 풀이 ${pctText(pr)}</div>
-      </div>`;
+      </div>
+      ${gpaCardHTML(subs)}`;
+  }
+
+  // 예상 평점: 받은 성적이 있으면 그것을, 없으면 목표 성적을 씀
+  function gpaCardHTML(subs) {
+    const goal = curExam().targetGpa;
+    const now = gpaBy(subs, s => s.got || s.target);
+    const got = gpaBy(subs, s => s.got);
+    // 평점에 들어가는 과목(목표 성적이 점수인 과목)이 모두 받은 성적이 있으면 '이번 평점'
+    const allGot = got.count > 0 && subs.every(s => s.got || !(s.credits > 0) || gradePoint(s.target) == null);
+    let label = '예상 평점 <span class="hint">· 목표 성적 기준</span>';
+    if (allGot) label = '이번 평점 <span class="hint">· 받은 성적</span>';
+    else if (got.count) label = `예상 평점 <span class="hint">· 받은 성적 ${got.count}과목 반영</span>`;
+
+    let sub = '과목 ⚙︎에서 학점·목표 성적을 넣으면 계산돼요';
+    let cls = '';
+    if (goal !== null) {
+      sub = `목표 ${fmtGpa(goal)}`;
+      if (now.gpa !== null) {
+        const diff = Math.round((now.gpa - goal) * 100) / 100;
+        if (diff >= 0) { sub += ' · 목표 달성'; cls = 'good'; }
+        else { sub += ` · ${fmtGpa(-diff)} 부족`; cls = 'bad'; }
+      }
+      // 받은 성적이 일부 나왔으면, 남은 과목에서 평균 몇 점이 필요한지
+      const restCredits = subs.filter(s => !s.got && s.credits > 0 && gradePoint(s.target) !== null).reduce((a, s) => a + s.credits, 0);
+      if (got.count && !allGot && restCredits > 0) {
+        const need = (goal * (got.credits + restCredits) - got.sum) / restCredits;
+        sub += need > scale() ? ' · 남은 과목으로는 어려워요'
+          : need <= 0 ? '' : ` · 남은 과목 평균 ${fmtGpa(need)} 필요`;
+      }
+    } else if (now.gpa !== null) {
+      sub = '눌러서 목표 평점을 정해 보세요';
+    }
+    return `
+      <button class="stat gpa ${cls}" id="gpaCard" title="목표 평점 · 만점 기준 설정">
+        <span class="label">${label}</span>
+        <span class="value">${fmtGpa(now.gpa)}<span class="scale"> / ${scale()}</span></span>
+        <span class="sub">${sub}</span>
+      </button>`;
   }
 
   function renderOverview() {
@@ -813,6 +941,14 @@
           () => { save(); render(); });
       });
     });
+  }
+
+  function gradeLine(s) {
+    if (!s.target && !s.got) return '';
+    const parts = [`${s.credits}학점`];
+    if (s.target) parts.push(`목표 <b>${s.target}</b>`);
+    if (s.got) parts.push(`받음 <b class="${gradePoint(s.got) !== undefined && gradePoint(s.target) !== undefined && gradePoint(s.got) >= gradePoint(s.target) ? 'ok' : ''}">${s.got}</b>`);
+    return `<div class="grade-line">${parts.join(' · ')}</div>`;
   }
 
   function foldedRowHTML(s) {
@@ -879,6 +1015,7 @@
         <div>
           <h3 class="card-title">${esc(s.name)}</h3>
           <div class="card-date">${s.date ? fmtDate(s.date) : '시험 날짜 미정'}</div>
+          ${gradeLine(s)}
         </div>
         <div style="display:flex;gap:4px;align-items:center">
           <span class="dday ${cls}">${ddayText(d)}</span>
@@ -1083,6 +1220,11 @@
     $('dialogTitle').textContent = s ? '과목 수정' : '과목 추가';
     $('fName').value = s ? s.name : '';
     $('fDate').value = s ? (s.date || '') : '';
+    const opts = (empty, cur) => `<option value="">${empty}</option>` + GRADES[scale()].map(([g, v]) =>
+      `<option value="${g}" ${g === cur ? 'selected' : ''}>${v === null ? 'P (평점 제외)' : `${g}  (${v.toFixed(1)})`}</option>`).join('');
+    $('fCredits').value = s ? s.credits : 3;
+    $('fTarget').innerHTML = opts('—', s ? s.target : '');
+    $('fGot').innerHTML = opts('— 아직', s ? s.got : '');
     pickedColor = s ? s.color : COLORS[curExam().subjects.length % COLORS.length];
     $('dialogDelete').hidden = !s;
     renderColors();
@@ -1104,10 +1246,12 @@
     const name = $('fName').value.trim();
     if (!name) return;
     const date = $('fDate').value;
+    const c = parseFloat($('fCredits').value);
+    const grade = { credits: Number.isFinite(c) && c >= 0 && c <= 30 ? c : 3, target: $('fTarget').value, got: $('fGot').value };
     if (editing) {
-      Object.assign(editing, { name, date, color: pickedColor });
+      Object.assign(editing, { name, date, color: pickedColor }, grade);
     } else {
-      curExam().subjects.push({ id: uid(), name, date, color: pickedColor, concept: [], problem: [], strategy: '' });
+      curExam().subjects.push({ id: uid(), name, date, color: pickedColor, concept: [], problem: [], strategy: '', ...grade });
     }
     save(); dlg.close(); render();
   });
@@ -1145,9 +1289,10 @@
       editingExam.name = name;
     } else {
       const subjects = $('eCopy').checked && !$('eCopyRow').hidden
-        ? curExam().subjects.map(s => ({ id: uid(), name: s.name, date: '', color: s.color, concept: [], problem: [], strategy: '' }))
+        ? curExam().subjects.map(s => ({ id: uid(), name: s.name, date: '', color: s.color, concept: [], problem: [], strategy: '',
+            credits: s.credits, target: s.target, got: '' }))
         : [];
-      const exam = { id: uid(), name, subjects };
+      const exam = { id: uid(), name, subjects, targetGpa: curExam().targetGpa ?? null };
       state.exams.push(exam);
       state.activeExam = exam.id;
       toast(`'${name}'을(를) 만들었어요. 이전 시험 기록은 위쪽에서 다시 볼 수 있어요.`);
@@ -1161,6 +1306,34 @@
       state.activeExam = state.exams[state.exams.length - 1].id;
       save(); edlg.close(); render(); toast('시험을 삭제했어요.');
     });
+  });
+
+  // ---------- 평점 설정 ----------
+  const gdlg = $('gpaDialog');
+  $('summary').addEventListener('click', e => {
+    if (!e.target.closest('#gpaCard')) return;
+    $('gGoal').value = curExam().targetGpa ?? '';
+    $('gScale').value = String(scale());
+    $('gGoalHint').textContent = `· ${curExam().name}`;
+    gdlg.showModal();
+  });
+  $('gScale').addEventListener('change', () => { $('gGoal').max = $('gScale').value; });
+  $('gpaCancel').addEventListener('click', () => gdlg.close());
+  $('gpaForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const newScale = +$('gScale').value === 4.3 ? 4.3 : 4.5;
+    const g = parseFloat($('gGoal').value);
+    if ($('gGoal').value !== '' && !(g > 0 && g <= newScale)) { toast(`목표 평점은 0보다 크고 ${newScale} 이하로 넣어 주세요.`); return; }
+    curExam().targetGpa = $('gGoal').value === '' ? null : g;
+    if (newScale !== scale()) {
+      // 새 기준에 없는 성적(예: 4.5 기준의 A-)은 비움
+      const ok = new Set(GRADES[newScale].map(x => x[0]));
+      let cleared = 0;
+      state.exams.forEach(ex => ex.subjects.forEach(s => ['target', 'got'].forEach(k => { if (s[k] && !ok.has(s[k])) { s[k] = ''; cleared++; } })));
+      state.gpaScale = newScale;
+      if (cleared) toast(`새 만점 기준에 없는 성적 ${cleared}개를 비웠어요. 과목 ⚙︎에서 다시 골라 주세요.`);
+    }
+    save(); gdlg.close(); render();
   });
 
   // ---------- 백업 / 불러오기 ----------
